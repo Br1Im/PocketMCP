@@ -1,4 +1,4 @@
-![Pocket MCP для Windows](docs/cover.svg)
+![Pocket MCP — две героини за пультом на фоне ночного Токио](docs/anime.png)
 
 # Pocket MCP
 
