@@ -1,0 +1,5 @@
+dist/
+*.log
+.env*
+*.zip
+__pycache__/
