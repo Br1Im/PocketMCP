@@ -48,7 +48,7 @@ class App : Form
         AutoScroll = true;
         var banner = new PictureBox { Bounds = new Rectangle(0,0,720,240),
             SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Pocket MCP" };
-        using (var stream = typeof(App).Assembly.GetManifestResourceStream("anime.png"))
+        using (var stream = typeof(App).Assembly.GetManifestResourceStream("pixel.png"))
         using (var art = Image.FromStream(stream)) banner.Image = new Bitmap(art);
         banner.Disposed += delegate { banner.Image.Dispose(); };
         Controls.Add(banner);
