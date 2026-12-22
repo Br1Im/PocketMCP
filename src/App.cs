@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Drawing;
 using System.Windows.Forms;
@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 using System.Collections.Generic;
 using System.Linq;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 class App : Form
 {
     static string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PocketMCP");
@@ -15,12 +15,12 @@ class App : Form
     CheckBox full = new CheckBox();
     CheckBox write = new CheckBox();
     Label status;
-    Color ink = Color.FromArgb(21,36,55);
-    Color teal = Color.FromArgb(0,104,96);
+    Color ink = Color.FromArgb(240,245,255);
+    Color teal = Color.FromArgb(66,239,222);
 
     Label Caption(string text, int y, int h, float size, bool bold)
     {
-        var label = new Label { Text = text, Bounds = new Rectangle(28,y,530,h),
+        var label = new Label { Text = text, Bounds = new Rectangle(30,y,660,h),
             Font = new Font("Segoe UI",size,bold ? FontStyle.Bold : FontStyle.Regular) };
         Controls.Add(label);
         return label;
@@ -29,7 +29,7 @@ class App : Form
     void ActionButton(string text, int x, int y, int w, EventHandler click)
     {
         var b = new Button { Text = text, Bounds = new Rectangle(x,y,w,42),
-            BackColor = teal, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+            BackColor = x == 369 ? Color.FromArgb(255,151,205) : teal, ForeColor = Color.FromArgb(10,19,43), Font = new Font("Segoe UI",10,FontStyle.Bold), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
         b.FlatAppearance.BorderSize = 0;
         b.Click += click;
         Controls.Add(b);
@@ -37,36 +37,50 @@ class App : Form
 
     App()
     {
-        Text = "Pocket MCP";
+        Text = "Pocket MCP   /   Windows   •   1.2";
         Font = new Font("Segoe UI",10);
         ForeColor = ink;
-        BackColor = Color.FromArgb(245,248,250);
-        ClientSize = new Size(584,515);
+        BackColor = Color.FromArgb(12,17,39);
+        ClientSize = new Size(720,658);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        Caption("Pocket MCP",19,48,23,true);
-        Caption("Доступ к файлам для ИИ   /   Windows   •   1.0",70,28,11,false).ForeColor = teal;
-        Caption("1   Выберите папку без личных данных и ключей",116,28,11,true);
-        folder.SetBounds(28,154,398,30);
+        AutoScroll = true;
+        var banner = new PictureBox { Bounds = new Rectangle(0,0,720,240),
+            SizeMode = PictureBoxSizeMode.Zoom, AccessibleName = "Pocket MCP" };
+        using (var stream = typeof(App).Assembly.GetManifestResourceStream("anime.png"))
+        using (var art = Image.FromStream(stream)) banner.Image = new Bitmap(art);
+        banner.Disposed += delegate { banner.Image.Dispose(); };
+        Controls.Add(banner);
+        Caption("01    Доступ к файлам",258,33,14,true);
+
         folder.ReadOnly = true;
+        folder.BackColor = Color.FromArgb(32,42,72);
+        folder.ForeColor = ink;
+
+        var pathBox = new Panel { Bounds = new Rectangle(30,300,490,42), BackColor = folder.BackColor };
+        Controls.Add(pathBox);
+        folder.BorderStyle = BorderStyle.None;
+        folder.SetBounds(12,11,466,24);
         folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"PocketMCP");
-        Controls.Add(folder);
-        ActionButton("Выбрать…",436,146,120,delegate {
+        pathBox.Controls.Add(folder);
+        ActionButton("Выбрать папку",532,300,158,delegate {
             using (var d = new FolderBrowserDialog { Description = "ИИ сможет читать файлы во всех подпапках." })
                 if (d.ShowDialog() == DialogResult.OK) folder.Text = d.SelectedPath;
         });
-        write.Text = "Разрешить создание новых заметок .txt и .md";
-        write.SetBounds(28,197,530,32);
+        Caption("ИИ сможет читать файлы во всех подпапках. Выберите папку без паролей и ключей.",351,28,10,false).ForeColor = Color.FromArgb(193,204,229);
+        write.Text = "Разрешить создание заметок .txt и .md";
+        write.SetBounds(31,381,654,30);
         Controls.Add(write);
-        full.Text = "Весь ПК через PowerShell • подтверждать каждую команду";
-        full.SetBounds(28,230,530,36);
+        full.Text = "Весь ПК через PowerShell   •   каждую команду нужно подтвердить";
+        full.SetBounds(31,412,654,30);
         Controls.Add(full);
-        Caption("2   Скопируйте настройки для своего клиента",281,30,11,true);
-        ActionButton("Codex  /  PowerShell",28,321,255,delegate { Copy("codex"); });
-        ActionButton("Claude Desktop  /  JSON",295,321,261,delegate { Copy("json"); });
-        status = Caption("Кнопка установит программу в LocalAppData и скопирует настройки. Для подключения их нужно вставить в клиент.",380,70,10,false);
-        Caption("Облачный ИИ может получить содержимое прочитанных файлов.",458,35,9,false).ForeColor = teal;
+        Caption("02    Подключение",458,34,14,true);
+        ActionButton("Codex  /  PowerShell",30,502,321,delegate { Copy("codex"); });
+        ActionButton("Claude Desktop  /  JSON",369,502,321,delegate { Copy("json"); });
+        status = Caption("Выберите клиент. Pocket MCP установится в LocalAppData и скопирует настройки в буфер обмена.",560,52,10,false);
+        status.ForeColor = Color.FromArgb(193,204,229);
+        Caption("Облачный ИИ может получить содержимое прочитанных файлов.",612,35,10,false).ForeColor = teal;
     }
 
     static string Quote(string s) { return "'" + s.Replace("'","''") + "'"; }

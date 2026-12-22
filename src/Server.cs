@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -18,7 +18,7 @@ class Server
             if (!new List<string>{"2024-11-05","2025-03-26","2025-06-18","2025-11-25"}.Contains(v))
                 v = "2025-11-25";
             return new { protocolVersion = v, capabilities = new { tools = new {} },
-                serverInfo = new { name = "pocket-mcp", version = "1.0.0" } };
+                serverInfo = new { name = "pocket-mcp", version = "1.2.0" } };
         }
         if (method == "ping") return new {};
         if (method == "tools/list") return new { tools = files.Tools() };

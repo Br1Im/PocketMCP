@@ -8,11 +8,11 @@
 
 Для Windows с Node.js и Tailscale. Распакуйте архив, запустите START.cmd и подтвердите публикацию. Вставьте адрес в настройки MCP, затем скопируйте Bearer token через TOKEN.cmd. Адрес и токен сохраняются между запусками. Каждую команду подтверждает владелец ПК.
 
-## Версия 1.0 с графическим интерфейсом
+## Версия 1.2 с графическим интерфейсом
 
 Попросите ИИ найти большие файлы в «Загрузках», разложить фото по месяцам или запустить приложение. В режиме «Весь ПК» вы видите команду PowerShell и решаете, выполнять ли её. Каждый подключает **свой компьютер**. Общего сервера и общего пароля нет.
 
-**[Скачать ZIP для Windows x64](https://github.com/Br1Im/PocketMCP/releases/download/v1.0.0/PocketMCP-Windows-x64.zip)** · [Релизы](https://github.com/Br1Im/PocketMCP/releases) · [Сообщить об ошибке](https://github.com/Br1Im/PocketMCP/issues)
+**[Скачать ZIP для Windows x64](https://github.com/Br1Im/PocketMCP/releases/download/v1.2.0/PocketMCP-Windows-x64.zip)** · [Релизы](https://github.com/Br1Im/PocketMCP/releases) · [Сообщить об ошибке](https://github.com/Br1Im/PocketMCP/issues)
 
 Распакуйте ZIP целиком. Встроенный архив GitHub «Source code» содержит только исходники.
 
@@ -41,7 +41,7 @@
 
 Откройте **PocketMCP.exe**. Для этого варианта не нужны Node.js, Tailscale или публичный адрес.
 
-<img src="docs/setup.png" width="580" alt="Выбор папки и дополнительных прав в Pocket MCP">
+<img src="docs/setup-1.2.png" width="736" alt="Выбор папки и дополнительных прав в Pocket MCP">
 
 1. Выберите отдельную папку с тестовыми файлами. По умолчанию доступно чтение. Галочка «Весь ПК» добавляет PowerShell с подтверждением. Создание заметок включается отдельно.
 2. Нажмите кнопку своего клиента. EXE скопируется в `%LOCALAPPDATA%\PocketMCP`, настройки попадут в буфер обмена.
