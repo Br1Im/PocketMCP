@@ -1,11 +1,12 @@
 import http from 'node:http';
+import {panel} from './panel.mjs';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {credentials,copyToken,machine} from './windows.mjs';
 import {invoke} from './mcp.mjs';
 
-const mode = process.argv[2] || '--local';
-if (!['--local','--share','--copy','--rotate'].includes(mode)) process.exit(2);
+const mode = process.argv[2];
+if (!['--share','--copy','--rotate'].includes(mode)) process.exit(2);
 if (mode === '--share' && (!process.stdin.isTTY || !process.stdout.isTTY)) {
   console.error('Откройте START.cmd в отдельном интерактивном окне.');
   process.exit(1);
@@ -71,15 +72,19 @@ const server = http.createServer(async (req,res) => {
   finally { busy = false; }
 });
 
-server.on('error', () => {console.error('Не удалось занять 127.0.0.1:39741. Проверьте, не запущена ли другая копия.'); process.exit(1);});
-server.listen(39741,'127.0.0.1',() => {
-  if (!target) {console.log('Local MCP http://127.0.0.1:39741/mcp');return;}
+server.on('error', () => {console.error('Не удалось занять 127.0.0.1:3000. Проверьте, не запущена ли другая копия.'); process.exit(1);});
+server.listen(3000,'127.0.0.1',() => {
+
   console.log('После подтверждения Funnel используйте настройки ниже.');
   console.log('MCP URL   https://' + target.dns + '/mcp');
   console.log('SSE URL   https://' + target.dns + '/sse');
   console.log('Bearer token   запустите TOKEN.cmd для копирования.');
   console.log('Оставьте окно открытым. Для остановки нажмите Ctrl+C.');
-  const tunnel = spawn(target.cli,['funnel','--https=443','39741'],{stdio:['ignore','inherit','inherit']});
+  const tunnel = spawn(target.cli,['funnel','--https=443','3000'],{stdio:['ignore','inherit','inherit']});
+  const window = panel(target.dns);
+  window.on('error',()=>console.error('Используйте URL из консоли и TOKEN.cmd.'));
+  window.on('exit',code=>{if(code===0) process.exit(0);});
+  process.on('exit',()=>{if(window.pid && window.exitCode===null) window.kill();});
   tunnel.on('error',()=>{console.error('Не удалось запустить Tailscale.');process.exit(1);});
   tunnel.on('exit',code=>process.exit(code || 0));
   process.on('exit',()=>{if (tunnel.exitCode === null) tunnel.kill();});
