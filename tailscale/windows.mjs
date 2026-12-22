@@ -1,6 +1,6 @@
 import {execFile, execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {existsSync, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync} from 'node:fs';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline/promises';
 
@@ -19,7 +19,11 @@ export function credentials(rotate = false) {
       '$ErrorActionPreference="Stop"; ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force | ConvertFrom-SecureString'
     ],{env:systemEnv,input:value,encoding:'utf8'}).trim();
     if (!protectedValue) throw Error('Windows could not protect the token');
-    writeFileSync(file,protectedValue,{flag:rotate?'w':'wx'});
+    if (rotate) {
+      const temp = file + '.' + randomBytes(8).toString('hex');
+      writeFileSync(temp,protectedValue,{flag:'wx'});
+      renameSync(temp,file);
+    } else writeFileSync(file,protectedValue,{flag:'wx'});
     return value;
   }
   const value = execFileSync(ps,[...args,
@@ -33,7 +37,7 @@ export function copyToken(value) {
   execFileSync(ps,[...args,'Set-Clipboard -Value ([Console]::In.ReadToEnd())'],{env:systemEnv,input:value});
 }
 
-export function machine() {
+export function machine(checkPort = true) {
   const cli = join(process.env.ProgramFiles,'Tailscale','tailscale.exe');
   if (!existsSync(cli)) throw Error('Установите Tailscale с https://tailscale.com/download/windows');
   const status = (...cmd) => JSON.parse(execFileSync(cli,[...cmd,'--json'],{encoding:'utf8',timeout:10000}).trim() || '{}');
@@ -41,6 +45,7 @@ export function machine() {
   if (device.BackendState !== 'Running') throw Error('Войдите в Tailscale.');
   const dns = device.Self.DNSName.replace(/\.$/,'');
   if (!/^[a-z0-9.-]+\.ts\.net$/i.test(dns)) throw Error('Проверьте MagicDNS в Tailscale.');
+  if (!checkPort) return {cli,dns};
   const config = status('funnel','status') || {};
   
 

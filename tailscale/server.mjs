@@ -1,92 +1,97 @@
-import http from 'node:http';
-import {panel} from './panel.mjs';
-import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {panel} from './panel.mjs';
 import {credentials,copyToken,machine} from './windows.mjs';
-import {invoke} from './mcp.mjs';
+import {transport} from './transport.mjs';
 
-const mode = process.argv[2];
-if (!['--share','--copy','--rotate'].includes(mode)) process.exit(2);
-if (mode === '--share' && (!process.stdin.isTTY || !process.stdout.isTTY)) {
-  console.error('Откройте START.cmd в отдельном интерактивном окне.');
-  process.exit(1);
-}
-let target;
-try {
-  if (mode === '--share') target = machine();
-} catch (error) {console.error(error.message);process.exit(1);}
-const token = credentials(mode === '--rotate');
-if (mode === '--copy' || mode === '--rotate') {
-  copyToken(token);
-  console.log('Токен скопирован. Вставьте в поле Bearer token и очистите буфер обмена.');
+if (process.argv[2] === '--copy') {
+  copyToken(credentials());
+  console.log('Токен скопирован. Не отправляйте его в чат.');
   process.exit(0);
 }
-const secret = Buffer.from('Bearer ' + token);
-let busy = false;
-const streams = new Map();
+if (process.argv[2] !== '--panel' || !process.stdin.isTTY || !process.stdout.isTTY) {
+  console.error('Откройте START.cmd в отдельном интерактивном окне.');
+  process.exit(2);
+}
 
-const server = http.createServer(async (req,res) => {
-  const end = (status, data = '') => {res.writeHead(status); res.end(data);};
-  res.setHeader('Cache-Control', 'no-store');
-  const provided = Buffer.from(req.headers.authorization || '');
-  if (secret.length !== provided.length || !timingSafeEqual(secret, provided)) {
-    res.setHeader('WWW-Authenticate','Bearer');
-    return end(401);
+const ui = panel();
+let active, url = '', state = 'off';
+function update(note) {
+  if (ui.stdin.writable) ui.stdin.write(JSON.stringify({state,url,note}) + '\n');
+}
+function stop(note) {
+  const prior = active;
+  active = undefined;
+  state = 'off';
+  if (prior) {
+    prior.reset();
+    prior.server.close();
+    if (prior.tunnel?.pid && prior.tunnel.exitCode === null) prior.tunnel.kill();
   }
-  if (req.headers.origin) return end(403);
-  const url = new URL('http://localhost' + req.url);
-  if (req.method === 'GET' && url.pathname === '/sse') {
-    if (streams.size >= 8) return end(429);
-    const id = randomBytes(20).toString('hex');
-    streams.set(id,res);
-    res.writeHead(200, {'Content-Type':'text/event-stream'});
-    res.write('event: endpoint\ndata: /messages?sessionId=' + id + '\n\n');
-    const keepAlive = setInterval(() => res.write(': ping\n\n'),20000);
-    res.on('close', () => {clearInterval(keepAlive); streams.delete(id);});
-    return;
-  }
-  if (req.method !== 'POST') return end(405);
-  const stream = url.pathname === '/messages' && streams.get(url.searchParams.get('sessionId'));
-  if (!stream && !['/mcp','/sse'].includes(url.pathname)) return end(404);
-  if (!req.headers['content-type']?.startsWith('application/json')) return end(415);
-  let message;
+  update(note);
+}
+function start() {
+  if (active) return;
+  state = 'starting';
+  update('Проверяем Tailscale и свободные порты…');
+  let target;
   try {
-    let raw = '';
-    req.setEncoding('utf8');
-    for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > 65536) return end(413);
+    target = machine();
+    url = 'https://' + target.dns + '/mcp';
+  } catch (e) {
+    return stop(e.message.startsWith('Command failed') ? 'Проверьте вход в Tailscale.' : e.message);
+  }
+  const session = transport(credentials());
+  active = session;
+  const fail = note => { if (active === session) stop(note); };
+  session.server.on('error',()=>fail('Порт 3000 занят. Другие программы не затронуты.'));
+  session.server.listen(3000,'127.0.0.1',() => {
+    if (active !== session) return session.server.close();
+    update('Дождитесь запуска Funnel. Если потребуется разрешение, откройте ссылку из окна START.');
+    const tunnel = session.tunnel = spawn(target.cli,['funnel','--https=443','3000'],{stdio:['ignore','pipe','pipe']});
+    const origin = 'https://' + target.dns;
+    const show = line => {
+      if (session !== active) return;
+      console.log(line);
+      if (state === 'starting' && line.includes(origin)) {
+        state = 'on';
+        console.log('MCP URL  ' + url + '\nSSE URL  ' + origin + '/sse');
+        update('Funnel запущен. Вставьте ссылку и Bearer token в настройки вашего ИИ.');
+      }
+    };
+    for (const input of [tunnel.stdout,tunnel.stderr]) createInterface({input}).on('line',show);
+    tunnel.on('error',()=>fail('Не удалось запустить Tailscale.'));
+    tunnel.on('exit',()=>fail('Funnel остановлен. Проверьте сообщения в окне START.'));
+  });
+}
+
+createInterface({input:ui.stdout}).on('line',action=>{
+  try {
+    switch (action.trim()) {
+      case 'ready':
+        try { url = 'https://' + machine(false).dns + '/mcp'; } catch {}
+        update('Включение откроет публичный адрес Tailscale Funnel с защитой Bearer token.');
+        break;
+      case 'start': start(); break;
+      case 'stop': stop('MCP отключён. Панель можно оставить открытой.'); break;
+      case 'copy':
+        copyToken(credentials());
+        update('Токен скопирован. Вставьте его в поле Bearer token и очистите буфер обмена.');
+        break;
+      case 'rotate': {
+        const next = credentials(true);
+        active?.reset(next);
+        update('Старый токен отозван. Скопируйте новый токен и обновите его в клиенте.');
+        break;
+      }
     }
-    message = JSON.parse(raw);
-    if (message?.jsonrpc !== '2.0' || typeof message.method !== 'string') return end(400);
-  } catch {return end(400);}
-  if (!Object.hasOwn(message,'id')) return end(202);
-  if (busy) return end(429);
-  busy = true;
-  try {
-    if (stream) end(202);
-    const data = await invoke(message, stream || res);
-    if (stream) stream.write('event: message\ndata: ' + data + '\n\n');
-    else { res.setHeader('Content-Type','application/json'); end(200,data); }
-  } catch { if (!stream) end(500); }
-  finally { busy = false; }
+  } catch {
+    stop('Операция не завершена. Проверьте доступ к профилю Windows и буферу обмена.');
+  }
 });
-
-server.on('error', () => {console.error('Не удалось занять 127.0.0.1:3000. Проверьте, не запущена ли другая копия.'); process.exit(1);});
-server.listen(3000,'127.0.0.1',() => {
-
-  console.log('После подтверждения Funnel используйте настройки ниже.');
-  console.log('MCP URL   https://' + target.dns + '/mcp');
-  console.log('SSE URL   https://' + target.dns + '/sse');
-  console.log('Bearer token   запустите TOKEN.cmd для копирования.');
-  console.log('Оставьте окно открытым. Для остановки нажмите Ctrl+C.');
-  const tunnel = spawn(target.cli,['funnel','--https=443','3000'],{stdio:['ignore','inherit','inherit']});
-  const window = panel(target.dns);
-  window.on('error',()=>console.error('Используйте URL из консоли и TOKEN.cmd.'));
-  window.on('exit',code=>{if(code===0) process.exit(0);});
-  process.on('exit',()=>{if(window.pid && window.exitCode===null) window.kill();});
-  tunnel.on('error',()=>{console.error('Не удалось запустить Tailscale.');process.exit(1);});
-  tunnel.on('exit',code=>process.exit(code || 0));
-  process.on('exit',()=>{if (tunnel.exitCode === null) tunnel.kill();});
-  process.on('SIGINT',()=>process.exit(0));
-});
+function quit(code) { stop(''); process.exit(code); }
+ui.on('error',()=>quit(1));
+ui.stdin.on('error',()=>quit(1));
+ui.on('exit',code=>quit(code || 0));
+process.on('SIGINT',()=>quit(0));
+process.on('exit',()=>{if (active?.tunnel?.pid) active.tunnel.kill(); if(ui.pid && ui.exitCode===null) ui.kill();});
